@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import Lenis from 'lenis';
 import { money } from '../shared/order.js';
-import { World, type Jar, type Rice, type Town } from './three/world';
+import type { Jar, Rice, Town, World } from './three/world';
+import { packet } from './loader/packet.js';
 import { add, chat, count, find, useBasket, type Product } from './store';
 import { ProductDialog, Shop } from './ui/Shop';
 import { Basket } from './ui/Basket';
@@ -24,36 +25,52 @@ const towns: { id: Town; name: string; what: string }[] = [
   { id: 'colombo', name: 'Colombo', what: 'Our head office' },
 ];
 
+const nav = [['rice', 'Rice'], ['kitchen', 'Kitchen'], ['origin', 'Origin'], ['shop', 'Shop'], ['stays', 'Homestays'], ['contact', 'Contact']] as const;
+
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null), world = useRef<World | null>(null), lenis = useRef<Lenis | null>(null), pins = useRef<HTMLDivElement>(null);
   const [rice, setRice] = useState<Rice>('suwandel'), [jar, setJar] = useState<Jar>('jam'), [town, setTown] = useState<Town | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'flat'>('loading');
   const [still, setStill] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [look, setLook] = useState<Product | null>(null), [basketOpen, setBasketOpen] = useState(false), [menu, setMenu] = useState(false), [toast, setToast] = useState<{ n: number; text: string } | null>(null);
+  const [past, setPast] = useState(false), [here, setHere] = useState(''), [aim, setAim] = useState(''), navEl = useRef<HTMLElement>(null), grain = useRef<SVGSVGElement>(null);
+  const now = useRef({ rice, jar, town, still }); now.current = { rice, jar, town, still };
   const basket = useBasket(), items = count(basket);
 
   useEffect(() => {
-    let w: World;
-    try { w = new World(canvas.current!, still); } catch { setState('flat'); return; }
-    world.current = w; if (import.meta.env.DEV || location.search.includes('debug')) Object.assign(window, { world: w });
-    w.ready.then(() => setState('ready'), () => setState('flat'));
-    w.onPins = (list, on) => { const el = pins.current; if (!el) return; el.style.opacity = String(on); el.classList.toggle('on', on > .5); list.forEach((p) => { const b = el.querySelector<HTMLElement>(`[data-t=${p.id}]`); if (b) b.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`; }); };
+    packet.mounted();
+    let w: World | undefined, gone = false;
+    // the 3D arrives on its own, so the shop already works while it downloads
+    const build = async () => {
+      const { World } = await import('./three/world'); await packet.painted(); if (gone) return;
+      const v = new World(canvas.current!, now.current.still, (k) => packet.world(k)); w = world.current = v; if (import.meta.env.DEV || location.search.includes('debug')) Object.assign(window, { world: v });
+      wire(v); v.setRice(now.current.rice); v.setJar(now.current.jar); v.setPin(now.current.town); read();
+      await v.ready; rehearse = false; read(); await packet.full(); if (gone) return; packet.place(); read(); v.arrive(); v.enter(packet.hole()); setState('ready'); packet.open();
+    };
+    const wire = (v: World) => { v.onPins = (list, on) => { const el = pins.current; if (!el) return; el.style.opacity = String(on); el.classList.toggle('on', on > .5); list.forEach((p) => { const b = el.querySelector<HTMLElement>(`[data-t=${p.id}]`); if (b) b.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`; }); }; };
     const scenes = [...document.querySelectorAll<HTMLElement>('.scene')], end = document.getElementById('shop')!;
-    let last = scrollY, raf = 0;
+    let last = scrollY, raf = 0, rehearse = true; // the floating bar is shown once behind the loading screen, so its glass effect is ready before anyone scrolls
     const read = () => {
-      raf = 0; const y = scrollY, vh = innerHeight; let p = 0;
+      raf = 0; rehearse &&= document.documentElement.classList.contains('loading'); const y = scrollY, vh = innerHeight; let p = 0;
       scenes.forEach((s, i) => { const leave = s.offsetTop + s.offsetHeight - vh; if (y >= s.offsetTop) p = i; if (y > leave && i < scenes.length - 1) p = i + Math.min(1, (y - leave) / vh); });
-      w.setScroll(p, y - last); last = y; w.visible = y < end.offsetTop && !document.hidden;
+      w?.setScroll(p, y - last); last = y; if (w) w.visible = y < end.offsetTop && !document.hidden;
+      setPast(rehearse || y > scenes[0].offsetHeight - vh - 24); setHere(rehearse ? 'rice' : nav.reduce((at, [id]) => (document.getElementById(id)!.offsetTop <= y + vh * .45 ? id : at), ''));
     };
     const on = () => { if (!raf) raf = requestAnimationFrame(read); };
     addEventListener('scroll', on, { passive: true }); addEventListener('resize', on); document.addEventListener('visibilitychange', on); read();
-    return () => { removeEventListener('scroll', on); removeEventListener('resize', on); document.removeEventListener('visibilitychange', on); w.dispose(); };
+    build().catch(async () => { if (gone) return; rehearse = false; read(); await packet.full(); setState('flat'); packet.open(); });
+    return () => { gone = true; removeEventListener('scroll', on); removeEventListener('resize', on); document.removeEventListener('visibilitychange', on); w?.dispose(); };
     // the world lives for the whole page
   }, []);
   useEffect(() => { world.current?.setStill(still); document.documentElement.classList.toggle('still', still);
     if (still || matchMedia('(pointer: coarse)').matches) return;
     const l = new Lenis({ autoRaf: true, lerp: .11, anchors: true, prevent: (n) => !!n.closest?.('dialog') }); lenis.current = l; return () => { l.destroy(); lenis.current = null; };
   }, [still]);
+  // the grain of rice lies under the part you are in, and rolls to whatever you point at
+  useEffect(() => {
+    const lay = () => { const a = navEl.current?.querySelector<HTMLElement>(`[href="#${aim || here}"]`), g = grain.current; if (!g) return; g.style.opacity = a ? '1' : '0'; if (a) g.style.transform = `translateX(${a.offsetLeft + a.offsetWidth / 2 - 13}px)`; };
+    lay(); document.fonts.ready.then(lay); addEventListener('resize', lay); return () => removeEventListener('resize', lay);
+  }, [here, aim, past]);
   const modal = !!look || basketOpen;
   useEffect(() => { if (modal) lenis.current?.stop(); else lenis.current?.start(); }, [modal]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 4200); return () => clearTimeout(t); }, [toast]);
@@ -70,14 +87,16 @@ export function App() {
     onKeyDown: (e: KeyboardEvent) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); world.current?.rotate(which, e.key === 'ArrowLeft' ? -.25 : .25); } },
   });
   const r = rices.find((x) => x.id === rice)!, rp = find(r.product), j = jars.find((x) => x.id === jar)!, jp = find(j.product);
-  const nav = [['rice', 'Rice'], ['kitchen', 'Kitchen'], ['origin', 'Origin'], ['shop', 'Shop'], ['stays', 'Homestays'], ['contact', 'Contact']] as const;
 
   return (
     <div className={`page ${state}`}>
       <a className="skip" href="#shop" onClick={go('shop')}>Skip to the shop</a>
-      <header className="bar">
-        <a href="#top" onClick={go('top')} className="logo"><img src="/img/logo.svg" alt="Serandians Origins, back to the start" /></a>
-        <nav id="nav" className={menu ? 'open' : ''} aria-label="Main">{nav.map(([id, l]) => <a key={id} href={`#${id}`} onClick={go(id)}>{l}</a>)}</nav>
+      <header className={past ? 'bar past' : 'bar'}>
+        <a href="#top" onClick={go('top')} className="logo"><img src="/img/logo.svg#svgView(viewBox(80,68,1760,1136))" width="1760" height="1136" alt="Serandians Origins, back to the start" /></a>
+        <nav id="nav" ref={navEl} className={menu ? 'open' : ''} aria-label="Main" onPointerLeave={() => setAim('')}>
+          {nav.map(([id, l]) => <a key={id} href={`#${id}`} aria-current={here === id ? 'location' : undefined} onClick={go(id)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setAim(id); }}>{l}</a>)}
+          <svg className="grain" ref={grain} viewBox="0 0 26 10" aria-hidden="true"><path d="M0 5.4C4 .4 20-1.4 26 4.4 22 10 5 11 0 5.4Z" /><path className="shine" d="M6 4.3C10 2.4 16 2.1 20 3.4" /></svg>
+        </nav>
         <button className="menu" aria-expanded={menu} aria-controls="nav" onClick={() => setMenu(!menu)}>{menu ? 'Close' : 'Menu'}</button>
         <button className="bag" onClick={() => { setMenu(false); setToast(null); setBasketOpen(true); }} aria-label={`Open basket, ${items} ${items === 1 ? 'item' : 'items'}`}>Basket <b key={items}>{items}</b></button>
       </header>

@@ -1,0 +1,1 @@
+export const packet: { start(): void; mounted(): void; place(): void; world(k: number): void; painted(): Promise<void>; full(): Promise<void>; hole(): { x: number; y: number; r: number } | null; open(): void; fail(): void };

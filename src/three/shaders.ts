@@ -63,13 +63,13 @@ void main(){
 
 export const stalkVert = /* glsl */ `
 attribute vec2 aOff;attribute vec4 aR;attribute float aEar;
-uniform float uT,uCam,uGust,uSpan;uniform vec3 uClear[3];uniform vec3 uMouse;uniform float uPush;
+uniform float uGrow,uT,uCam,uGust,uSpan;uniform vec3 uClear[3];uniform vec3 uMouse;uniform float uPush;
 varying float vEar,vH,vR,vFar;
 ${noise}
 void main(){
   float ox=mod(aOff.x-uCam+uSpan*.5,uSpan)-uSpan*.5+uCam;
   vec3 o=vec3(ox,0.,aOff.y);
-  float grow=1.;for(int i=0;i<3;i++){float d=length((o.xz-uClear[i].xy)*vec2(1.,1.25));grow*=smoothstep(uClear[i].z*.72,uClear[i].z*1.25,d);}
+  float grow=uGrow*(.75+.25*uGrow);for(int i=0;i<3;i++){float d=length((o.xz-uClear[i].xy)*vec2(1.,1.25));grow*=smoothstep(uClear[i].z*.72,uClear[i].z*1.25,d);}
   float hill=smoothstep(26.,34.,ox)*(1.-smoothstep(46.,54.,ox));grow*=1.-hill*.45;
   float edge=1.-smoothstep(uSpan*.42,uSpan*.5,abs(ox-uCam));grow*=edge;
   float s=(.72+aR.x*.55)*grow;
@@ -97,8 +97,8 @@ void main(){
 
 export const grainVert = /* glsl */ `
 attribute vec3 aA;attribute vec2 aC;attribute vec4 aR;
-uniform float uT,uP,uPush,uBurst,uScaleA,uScaleC,uSize;uniform vec3 uCA,uCB,uCC,uMouse,uPin;uniform float uPinOn;
-varying vec3 vN;varying float vK1,vK2,vR,vPin,vS;
+uniform float uIn,uWinR;uniform vec3 uWin;uniform float uT,uP,uPush,uBurst,uScaleA,uScaleC,uSize;uniform vec3 uCA,uCB,uCC,uMouse,uPin;uniform float uPinOn;
+varying vec3 vN;varying float vK1,vK2,vR,vPin,vS,vIn;
 mat3 rz(float a){float c=cos(a),s=sin(a);return mat3(c,s,0.,-s,c,0.,0.,0.,1.);}
 mat3 ry(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);}
 float ease(float x){x=clamp(x,0.,1.);return x*x*(3.-2.*x);}
@@ -119,10 +119,14 @@ void main(){
   float a1=sin(k1*3.1416),a2=sin(k2*3.1416);
   vec3 p=mix(A,B,k1);p.y+=a1*(.9+aR.x*2.6);p.z+=a1*(aR.y-.5)*5.;p.x+=a1*(aR.w-.5)*3.;
   p=mix(p,C,k2);p.y+=a2*(2.2+aR.x*1.6+sin(uT*.6+k2*9.+aR.y*2.)*.5);p.z-=a2*(3.2+aR.y*2.);
+  // arriving: out of the packet window, swirling past the visitor, into place
+  float ki=ease(uIn*1.7-aR.w*.45-(aA.y*.5+.5)*.25);vIn=ki;
+  if(ki<1.){float wa=aR.x*6.283,wr=sqrt(aR.y)*uWinR,fly=sin(ki*3.1416);vec3 D=uWin+vec3(cos(wa)*wr,sin(wa)*wr,(aR.z-.5)*.2);
+    p=mix(D,p,ki);vec2 q=p.xy-uWin.xy;float tw=fly*(.5+aR.z*1.1),c0=cos(tw),s0=sin(tw);p.xy=uWin.xy+mat2(c0,s0,-s0,c0)*q*(1.+fly*(.25+aR.y*.7));p.z+=fly*(.6+aR.z*aR.z*7.);}
   vec2 md=p.xy-uMouse.xy;float ml=length(md);float push=uPush*(1.-smoothstep(0.,1.35,ml))*(1.-isPour*k1*.5);
   p.xy+=normalize(md+.0001)*push*(.55+aR.x*.8);p.z+=push*(aR.y-.2)*1.8;
-  float loose=clamp(k1+push*1.3,0.,1.);
-  float moving=max(max(a1,a2),max(isPour*k1*(1.-k2),push));
+  float loose=clamp(k1+push*1.3+(1.-ki),0.,1.);
+  float moving=max(max(a1,a2),max(isPour*k1*(1.-k2),max(push,sin(ki*3.1416))));
   mat3 R=rz(mix(aA.z,aR.y*6.283,loose)+moving*uT*(aR.x-.5)*3.)*ry(mix(0.,(aR.z-.5)*2.2,loose)+moving*uT*(aR.w-.5)*2.);
   vN=R*normalize(position/vec3(2.7,1.,1.)/vec3(2.7,1.,1.));
   vK1=k1;vK2=k2;vR=aR.x;vS=aR.y;
@@ -130,10 +134,10 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(p+R*position*sz,1.);
 }`;
 export const grainFrag = /* glsl */ `
-varying vec3 vN;varying float vK1,vK2,vR,vPin,vS;uniform vec3 uGold,uRice,uRiceB,uLeaf,uPinC;
+varying vec3 vN;varying float vK1,vK2,vR,vPin,vS,vIn;uniform vec3 uGold,uRice,uRiceB,uLeaf,uPinC;
 void main(){
   vec3 n=normalize(vN);float d=clamp(dot(n,normalize(vec3(-.45,.75,.6))),0.,1.);
-  vec3 c=mix(uGold*(.82+vR*.42),mix(uRice,uRiceB,vS)*(.88+vR*.26),smoothstep(.1,.8,vK1));
+  vec3 c=mix(uGold*(.82+vR*.42),mix(uRice,uRiceB,vS)*(.88+vR*.26),max(smoothstep(.1,.8,vK1),1.-smoothstep(.45,.95,vIn)));
   c=mix(c,mix(uLeaf,uGold,step(.8,vR))*(.8+vS*.55),smoothstep(.2,.9,vK2));
   c=mix(c,uPinC,vPin);
   c*=mix(.58,.7,vK1*(1.-vK2))+mix(.62,.42,vK1*(1.-vK2))*d;c+=pow(clamp(dot(reflect(vec3(.3,-.6,-.7),n),vec3(0.,0.,1.)),0.,1.),14.)*.16;

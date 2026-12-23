@@ -38,7 +38,7 @@ export class World {
   visible = true; still: boolean; ready: Promise<void>;
   onPins?: (p: { id: Town; x: number; y: number }[], on: number) => void;
 
-  constructor(private canvas: HTMLCanvasElement, still: boolean) {
+  constructor(private canvas: HTMLCanvasElement, still: boolean, private onLoad: (k: number) => void = () => {}) {
     this.still = still;
     const small = Math.min(innerWidth, innerHeight) < 620;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -61,10 +61,10 @@ export class World {
   private async warm() {
     const hidden: THREE.Object3D[] = [], culled: THREE.Object3D[] = [];
     this.scene.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-    await this.renderer.compileAsync(this.scene, this.cam); if (!this.alive) return;
+    this.onLoad(.15); await this.renderer.compileAsync(this.scene, this.cam); if (!this.alive) return; this.onLoad(.35);
     const maps = new Set<THREE.Texture>();
     this.scene.traverse((o) => { for (const m of [(o as THREE.Mesh).material].flat()) { const t = (m as THREE.MeshStandardMaterial | undefined)?.map; if (t) maps.add(t); } });
-    for (const t of maps) { this.renderer.initTexture(t); await new Promise((r) => setTimeout(r)); }
+    let done = 0; for (const t of maps) { this.renderer.initTexture(t); this.onLoad(.35 + .25 * ++done / maps.size); await new Promise((r) => setTimeout(r)); }
     if (!this.alive) return;
     this.renderer.render(this.scene, this.cam); hidden.forEach((o) => { o.visible = false; }); culled.forEach((o) => { o.frustumCulled = true; });
   }
@@ -112,7 +112,7 @@ export class World {
     g.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 2)); g.setAttribute('aR', new THREE.InstancedBufferAttribute(rr, 4)); g.instanceCount = n;
     this.stalks = new THREE.ShaderMaterial({
       vertexShader: S.stalkVert, fragmentShader: S.stalkFrag, side: THREE.DoubleSide,
-      uniforms: { uT: { value: 0 }, uCam: { value: 0 }, uGust: { value: 0 }, uSpan: { value: span }, uPush: { value: 0 }, uMouse: { value: this.stalkMouse }, uClear: { value: [new THREE.Vector3(15, -3, 5.2), new THREE.Vector3(38, -3, 5.4), new THREE.Vector3(66, 0, 3)] }, uDark: { value: col(0x3d5a23) }, uLight: { value: col(0x9cbf6c) }, uEar: { value: col(0xd3ab42) }, uPaper: { value: col(0xe6f0de) } },
+      uniforms: { uT: { value: 0 }, uGrow: { value: 1 }, uCam: { value: 0 }, uGust: { value: 0 }, uSpan: { value: span }, uPush: { value: 0 }, uMouse: { value: this.stalkMouse }, uClear: { value: [new THREE.Vector3(15, -3, 5.2), new THREE.Vector3(38, -3, 5.4), new THREE.Vector3(66, 0, 3)] }, uDark: { value: col(0x3d5a23) }, uLight: { value: col(0x9cbf6c) }, uEar: { value: col(0xd3ab42) }, uPaper: { value: col(0xe6f0de) } },
     });
     this.tuft = g; const m = new THREE.Mesh(g, this.stalks); m.frustumCulled = false; this.scene.add(m);
   }
@@ -129,7 +129,7 @@ export class World {
     const cC = v(3), scC = 6.1; (Object.entries(d.pins) as [Town, [number, number]][]).forEach(([k, p]) => this.pinPos.set(k, new THREE.Vector3(cC.x + p[0] * scC, cC.y + p[1] * scC, cC.z + .3)));
     this.grains = new THREE.ShaderMaterial({
       vertexShader: S.grainVert, fragmentShader: S.grainFrag,
-      uniforms: { uT: { value: 0 }, uP: { value: 0 }, uPush: { value: 0 }, uBurst: { value: 0 }, uScaleA: { value: 5.5 }, uScaleC: { value: scC }, uSize: { value: small ? .026 : .0215 }, uCA: { value: v(0) }, uCB: { value: new THREE.Vector3(15, 0, -5) }, uCC: { value: cC }, uMouse: { value: this.mouse }, uPin: { value: this.pinV }, uPinOn: { value: 0 }, uGold: { value: col(0xb8962e) }, uRice: { value: col(RICE.suwandel[0]) }, uRiceB: { value: col(RICE.suwandel[1]) }, uLeaf: { value: col(0x4c6e2c) }, uPinC: { value: col(0xff9a3d) } },
+      uniforms: { uT: { value: 0 }, uIn: { value: 1 }, uWin: { value: new THREE.Vector3() }, uWinR: { value: 1 }, uP: { value: 0 }, uPush: { value: 0 }, uBurst: { value: 0 }, uScaleA: { value: 5.5 }, uScaleC: { value: scC }, uSize: { value: small ? .026 : .0215 }, uCA: { value: v(0) }, uCB: { value: new THREE.Vector3(15, 0, -5) }, uCC: { value: cC }, uMouse: { value: this.mouse }, uPin: { value: this.pinV }, uPinOn: { value: 0 }, uGold: { value: col(0xb8962e) }, uRice: { value: col(RICE.suwandel[0]) }, uRiceB: { value: col(RICE.suwandel[1]) }, uLeaf: { value: col(0x4c6e2c) }, uPinC: { value: col(0xff9a3d) } },
     });
     const m = new THREE.Mesh(g, this.grains); m.frustumCulled = false; this.scene.add(m);
   }
@@ -141,6 +141,16 @@ export class World {
       ...ids.map(async (id) => { const b = await riceBox(id); b.scale.setScalar(1.12); b.visible = id === this.rice; this.packs.set(id, b); this.packStage.add(b); }),
       ...(['jam', 'cashew'] as Jar[]).map(async (id) => { const j = await jar(id); j.scale.setScalar(1.12); j.position.set(38, .02, -5); j.add(shadow(3.2)); this.jars.set(id, j); this.scene.add(j); }),
     ]);
+  }
+
+  /** Be at the current scroll position straight away, without travelling there. */
+  arrive() { this.pos = this.target; this.gust = 0; this.kick(); }
+  private intro = 1;
+  /** Start every grain inside the packet window at (x, y) on screen, then let them fly out and build the elephant. */
+  enter(hole: { x: number; y: number; r: number } | null) {
+    if (!hole || this.still || this.target > .01) return;
+    this.intro = 0; this.frame(); const at = (x: number, y: number) => { this.ray.setFromCamera(new THREE.Vector2(x / this.w * 2 - 1, 1 - y / this.h * 2), this.cam); return this.ray.ray.intersectPlane(this.plane, new THREE.Vector3())!; };
+    const c = at(hole.x, hole.y), u = this.grains.uniforms; u.uWin.value.copy(c); u.uWinR.value = c.distanceTo(at(hole.x + hole.r, hole.y)); this.frame();
   }
 
   setRice(id: Rice) {
@@ -161,7 +171,7 @@ export class World {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight; if (w === this.w && h === this.h && this.frames) return;
     this.w = w; this.h = h; this.renderer.setSize(w, h, false); this.cam.aspect = w / h;
     // Keep copy and subject apart: subject right on wide windows. On tall ones, measure the copy and use what is left above it.
-    const bar = 66, copies = [...document.querySelectorAll<HTMLElement>('.scene .copy')];
+    const bar = 80, copies = [...document.querySelectorAll<HTMLElement>('.scene .copy')];
     this.frames0 = SHOTS.map((_, i) => { const room = Math.max(120, h - (copies[i]?.offsetHeight ?? h * .45) - 26 - bar); return { room: room / h, shift: .5 - (bar + room / 2) / h }; });
     this.kick();
   };
@@ -169,6 +179,8 @@ export class World {
   private frame = () => {
     this.timer.update(); const dt = clamp(this.timer.getDelta(), 0, .05); if (!this.visible) return;
     if (this.still && this.kickN-- <= 0) return; this.frames++;
+    // drop resolution if the device cannot keep up; done before drawing, because resizing clears the picture
+    if (this.frames > 40 && !this.still) { this.slow = this.slow * .96 + dt * .04; if (this.slow > .0215 && this.frames % 60 === 0 && this.dpr > .85) { this.dpr = Math.max(.85, this.dpr * .8); this.renderer.setPixelRatio(this.dpr); this.renderer.setSize(this.w, this.h, false); this.thin(); } }
     if (!this.still) this.t += dt; const t = this.t;
     this.pos = damp(this.pos, this.target, 5, dt); this.gust = damp(this.gust, 0, 1.6, dt); this.burst = damp(this.burst, 0, 2.4, dt);
     // camera
@@ -182,11 +194,11 @@ export class World {
     this.push = damp(this.push, 0, 1.5, dt);
     if (this.seen) { this.ray.setFromCamera(this.ndc, this.cam); if (this.ray.ray.intersectPlane(this.plane, this.hit)) { const f = 1 - Math.exp(-9 * dt); this.mouse.y < -40 ? this.mouse.copy(this.hit) : this.mouse.lerp(this.hit, f); } if (this.ray.ray.intersectPlane(this.floor, this.hit)) this.stalkMouse.lerp(this.hit, 1 - Math.exp(-7 * dt)); }
     const push = this.still ? 0 : this.push;
-    const g = this.grains.uniforms; g.uT.value = t; g.uPush.value = push; g.uBurst.value = this.burst * (1 - this.burst) * 3.2;
+    const g = this.grains.uniforms; this.intro = Math.min(1, this.intro + dt / 2.6); g.uIn.value = this.intro; g.uT.value = t; g.uPush.value = push; g.uBurst.value = this.burst * (1 - this.burst) * 3.2;
     g.uP.value = p <= 1 ? p : p < 1.55 ? 1 : 1 + (p - 1.55) / 1.45;
     const c = RICE[this.rice], q = 1 - Math.exp(-3.5 * dt); (g.uRice.value as THREE.Color).lerp(this.tmp.set(c[0]), this.still ? 1 : q); (g.uRiceB.value as THREE.Color).lerp(this.tmp.set(c[1]), this.still ? 1 : q);
     this.pinOn = damp(this.pinOn, this.pin ? 1 : 0, 6, dt); g.uPinOn.value = this.pinOn;
-    const s = this.stalks.uniforms; s.uT.value = t; s.uCam.value = this.cam.position.x; s.uGust.value = this.gust; s.uPush.value = push;
+    const s = this.stalks.uniforms; s.uT.value = t; s.uGrow.value = THREE.MathUtils.smootherstep(this.intro, .08, .72); s.uCam.value = this.cam.position.x; s.uGust.value = this.gust; s.uPush.value = push;
     // products
     this.spin.flip = damp(this.spin.flip, 0, 4, dt); if (this.spin.flip < .5) this.packs.forEach((o, id) => { o.visible = id === this.rice; });
     this.spin.rice += this.spin.vRice * dt; this.spin.vRice = damp(this.spin.vRice, 0, 3, dt); this.spin.jar += this.spin.vJar * dt; this.spin.vJar = damp(this.spin.vJar, 0, 3, dt);
@@ -197,8 +209,6 @@ export class World {
     this.rotor.rotation.z -= this.still ? 0 : dt * (.5 + this.gust * 14); this.clouds.forEach((o, n) => { o.position.x += this.still ? 0 : dt * (.08 + n * .012); if (o.position.x > 112) o.position.x = -28; });
     this.renderer.render(this.scene, this.cam);
     if (this.onPins) { const on = THREE.MathUtils.smoothstep(p, 2.72, 2.93); if (on > 0 || this.pinsShown) this.onPins([...this.pinPos].map(([id, v]) => { this.hit.copy(v).project(this.cam); return { id, x: (this.hit.x + 1) / 2 * this.w, y: (1 - this.hit.y) / 2 * this.h }; }), on); this.pinsShown = on > 0; }
-    // drop resolution if the device cannot keep up
-    if (this.frames > 40 && !this.still) { this.slow = this.slow * .96 + dt * .04; if (this.slow > .0215 && this.frames % 60 === 0 && this.dpr > .85) { this.dpr = Math.max(.85, this.dpr * .8); this.renderer.setPixelRatio(this.dpr); this.renderer.setSize(this.w, this.h, false); this.thin(); } }
   };
   private tuft!: THREE.InstancedBufferGeometry; private thin() { if (this.dpr <= .9) this.tuft.instanceCount = Math.round(this.tuft.instanceCount * .7); }
   private frames0 = SHOTS.map(() => ({ room: .5, shift: .2 }));

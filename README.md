@@ -16,11 +16,24 @@ The hills, barn and fields drawn on their rice packets become a place you can wa
 | **Origin.** Press a town to see what comes from it. | **Shop.** 10 products, a basket and WhatsApp ordering. |
 
 - About 7,000 rice grains form the elephant, pour around the rice box, then become the map. On the home page they move away from your mouse.
+- After the first screen, the top bar becomes a rounded glass bar. A grain of rice shows which part of the page you are in.
 - It works on phone, tablet and computer screen sizes.
 - It works with a keyboard, and keeps still if a visitor has asked their device for less motion.
 - If a device cannot show 3D, visitors see normal product photos and can still order.
 
 <img src="docs/phone.jpg" alt="The home page on a phone" width="260">
+
+## The loading screen
+
+![The loading screen: the front of the packet, with rice filling the round window](docs/loading.jpg)
+
+The loading screen is the front of the rice packet. Rice falls into the round window as the site loads, up to 750g, the weight on the box. When it is full you go through the window, and the same grains fly out and build the elephant.
+
+- The weight is real. It follows the size of each file as it arrives, then the setting up of the 3D. It always takes at least 3 seconds, so the pour can be enjoyed. Change `LEAST` in [`src/loader/packet.js`](src/loader/packet.js) to alter that.
+- The rice falls in its own background thread, so it keeps moving while the page is busy. You can stir it with your mouse or finger.
+- "Go straight to the shop" appears as soon as the shop works, so nobody has to wait for the 3D.
+- After a refresh, it opens at the same place on the page.
+- If the page cannot load, it says so and offers a "Try again" button.
 
 ## Run it on your computer
 
@@ -88,6 +101,7 @@ This shops the site like a buyer would, on several screen sizes. It needs `npm s
 - **Three.js** and custom shaders for the 3D world
 - **Node.js and Express** for the server
 - **HTML and CSS** for the layout
+- **A Web Worker and canvas** for the falling rice on the loading screen
 - **Vite** to build it, **Vitest** and **Playwright** to test it
 
 ## Where things are
@@ -95,6 +109,7 @@ This shops the site like a buyer would, on several screen sizes. It needs `npm s
 | Folder | What is in it |
 |---|---|
 | `src/three` | The 3D farm, products and rice grains |
+| `src/loader` | The loading screen |
 | `src/ui` | Shop, basket and pop-ups |
 | `src/App.tsx` | The page and its words |
 | `src/style.css` | Colours, fonts and layout |

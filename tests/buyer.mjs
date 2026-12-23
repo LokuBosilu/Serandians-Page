@@ -54,6 +54,50 @@ tests['fits a small laptop window'] = async () => {
   for (const [i, id] of ['top', 'rice', 'kitchen', 'origin'].entries()) { await to(p, id); await settle(p, i); await p.waitForTimeout(300); const r = await p.evaluate((q) => { const c = document.querySelector(`#${q} .copy`).getBoundingClientRect(); return [c.top, c.bottom, innerHeight]; }, id); assert.ok(r[0] > 66 && r[1] <= r[2] + 1, `${id} fits: ${r}`); await shot(p, `1024-${id}`); }
   assert.deepEqual(p.errs, []);
 };
+tests['loading screen fills up and lets the buyer in'] = async () => {
+  const c = await b.newContext({ viewport: { width: 1366, height: 768 } }), p = await c.newPage(); await p.addInitScript(() => { window.g = []; setInterval(() => { const e = document.querySelector('.p-grams b'); if (e) window.g.push(parseInt(e.textContent)); }, 30); });
+  await p.goto(url, { waitUntil: 'commit' }); await p.waitForSelector('#packet .p-logo'); assert.ok(await p.evaluate(() => document.getElementById('root').inert), 'nothing behind it can be tabbed to');
+  await p.waitForSelector('.page.ready', { timeout: 30000 }); await p.waitForSelector('#packet', { state: 'detached' });
+  const g = await p.evaluate(() => window.g); assert.ok(g.every((n, i) => !i || n >= g[i - 1]), 'never counts backwards'); assert.equal(g.at(-1), 750); assert.ok(new Set(g).size > 8, 'counts up in steps');
+  assert.deepEqual(await p.evaluate(() => [document.getElementById('root').inert, document.documentElement.className.includes('loading'), document.documentElement.scrollHeight > innerHeight * 5]), [false, false, true]);
+  await p.click('.hero .btn >> nth=0'); await p.waitForFunction(() => scrollY > 2000);
+};
+tests['top bar floats after the hero and shows where you are'] = async () => {
+  const p = await open(); const bar = () => p.evaluate(() => { const b = document.querySelector('.bar'), s = getComputedStyle(b), r = b.getBoundingClientRect(); return { past: b.classList.contains('past'), round: parseInt(s.borderRadius), left: r.left, logo: document.querySelector('.logo img').getBoundingClientRect().height, here: document.querySelector('nav [aria-current]')?.textContent ?? '' }; });
+  await p.waitForTimeout(700); const a = await bar(); assert.ok(!a.past && a.left === 0 && a.logo > 75 && a.here === '', JSON.stringify(a));
+  for (const [id, name] of [['rice', 'Rice'], ['kitchen', 'Kitchen'], ['origin', 'Origin'], ['shop', 'Shop'], ['stays', 'Homestays'], ['contact', 'Contact']]) { await to(p, id); await p.waitForFunction((n) => document.querySelector('nav [aria-current]')?.textContent === n, name); }
+  await p.waitForTimeout(700); const c = await bar(); assert.ok(c.past && c.round > 30 && c.left > 10 && c.logo > 65, JSON.stringify(c));
+  const under = () => p.evaluate(() => { const g = document.querySelector('.grain').getBoundingClientRect(); return [...document.querySelectorAll('nav a')].find((e) => { const r = e.getBoundingClientRect(); return g.left + g.width / 2 > r.left && g.left + g.width / 2 < r.right; })?.textContent; }); assert.equal(await under(), 'Contact');
+  await p.hover('nav >> text=Kitchen'); await p.waitForTimeout(700); assert.equal(await under(), 'Kitchen'); await p.mouse.move(400, 500); await p.waitForTimeout(700); assert.equal(await under(), 'Contact');
+  await p.click('.logo'); await p.waitForFunction(() => !document.querySelector('.bar').classList.contains('past')); assert.deepEqual(p.errs, []);
+};
+tests['refresh keeps your place, after 3 seconds of rice'] = async () => {
+  const p = await open(); const t = async () => { await p.waitForSelector('#packet .p-logo'); const a = Date.now(); await p.waitForSelector('.page.ready'); return Date.now() - a; };
+  // in the 3D part, reached by the menu, then a bit further down
+  await p.click('nav >> text=Kitchen'); await settle(p, 2); await p.waitForTimeout(900); await p.mouse.move(300, 400); await p.mouse.wheel(0, 220); await p.waitForTimeout(900);
+  const y = await p.evaluate(() => scrollY); await p.reload({ waitUntil: 'commit' }); const ms = await t(); assert.ok(ms >= 2900, `stays 3 seconds: ${ms}`);
+  const [y2, pos] = await p.evaluate(() => [scrollY, window.world.stats.pos]); assert.ok(Math.abs(y2 - y) < 3 && pos > 1.9, `same place, camera already there: ${y} ${y2} ${pos}`); await p.waitForTimeout(1700); await shot(p, 'refresh-kitchen');
+  // down in the shop, refreshed twice, the second time before loading has finished
+  await to(p, 'stays'); await p.waitForTimeout(400); const z = await p.evaluate(() => scrollY); await p.reload({ waitUntil: 'commit' }); await p.waitForSelector('#packet .p-logo'); await p.waitForTimeout(700); await p.reload({ waitUntil: 'commit' }); await t(); assert.ok(Math.abs(await p.evaluate(() => scrollY) - z) < 3, 'same place in the shop');
+  // at the top it still opens on the elephant, and a new visit always starts there
+  await p.goto(url + '&new', { waitUntil: 'commit' }); assert.ok(await t() >= 2900); assert.equal(await p.evaluate(() => scrollY), 0); assert.deepEqual(p.errs, []);
+};
+tests['slow or broken loading never traps a buyer'] = async () => {
+  const at = async (path, hold, how = 'hold') => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), p = await c.newPage(); if (hold) await p.route(hold, (r) => how === 'hold' ? undefined : r.abort()); await p.goto(base + path); return p; };
+  const near = (p) => p.waitForFunction(() => Math.abs(document.getElementById('shop')?.getBoundingClientRect().top ?? 99) < 5);
+  // the 3D never arrives: the shop still works
+  const p = await at('/', '**/assets/three-*.js'); await p.waitForSelector('.p-skip:not([hidden])'); await p.evaluate(fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8'));
+  assert.deepEqual(await p.evaluate(async () => (await window.axe.run('#packet', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).violations.map((v) => v.id)), []);
+  await p.tap('.p-skip:not([hidden])'); await near(p); await p.waitForFunction(() => document.querySelector('nav [aria-current]')?.textContent === 'Shop'); await p.tap('.item .btn >> nth=0'); assert.equal(await N(p), '1');
+  // a link straight to the shop goes straight to the shop
+  const q = await at('/#shop'); await near(q); await q.waitForSelector('#packet', { state: 'detached' });
+  // one lost picture means no 3D, but the page still opens
+  const r = await at('/', '**/tex/jam-label.webp', 'fail'); await r.waitForSelector('.page.flat', { timeout: 20000 });
+  // the app itself fails: say so, and offer another go
+  const s = await at('/', '**/assets/main-*.js', 'fail'); await s.waitForSelector('.p-fail:not([hidden])'); await shot(s, 'load-failed'); await s.unroute('**/assets/main-*.js'); await s.tap('.p-retry'); await s.waitForSelector('.page.ready', { timeout: 30000 });
+  // browsers without workers
+  const c = await b.newContext({ viewport: { width: 1024, height: 768 } }), t = await c.newPage(); await t.addInitScript(() => { delete window.Worker; }); await t.goto(url); await t.waitForSelector('.page.ready', { timeout: 30000 });
+};
 tests['keyboard, reduced motion and accessibility'] = async () => {
   const p = await open({ ctx: { reducedMotion: 'reduce' } }); await p.keyboard.press('Tab'); assert.equal(await p.evaluate(() => document.activeElement.className), 'skip'); let f = -1, rest = false; for (let i = 0; i < 16 && !rest; i++) { await p.waitForTimeout(500); const n = await p.evaluate(() => window.world.stats.frames); rest = n === f; f = n; } assert.ok(rest, 'still when motion is reduced');
   await p.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' }).catch(() => {}); if (!await p.evaluate(() => !!window.axe)) await p.evaluate(fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8'));
