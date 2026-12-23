@@ -1,0 +1,16 @@
+{
+  "currency": "LKR",
+  "whatsapp": "94702377184",
+  "products": [
+    { "id": "suwandel-750", "name": "Traditional Suwandel rice", "sinhala": "සුවඳැල්", "size": "750g box", "price": 470, "kind": "rice", "image": "/img/suwandel-750.webp", "fit": "cut", "model": "suwandel", "note": "Small pale grains, known as fragrance rice." },
+    { "id": "suwandel-1kg", "name": "Traditional Suwandel rice", "sinhala": "සුවඳැල්", "size": "1kg box", "price": 630, "kind": "rice", "image": "/img/suwandel-1kg.webp", "fit": "cut", "note": "The same fragrance rice in the larger box." },
+    { "id": "suwandel-5kg", "name": "Suwandel household sack", "sinhala": "සුවඳැල්", "size": "5kg sack", "price": 2850, "kind": "rice", "image": "/img/suwandel-5kg.webp", "fit": "cut", "note": "For a full house. Free from sand, stones and black seeds." },
+    { "id": "kuruluthuda-750", "name": "Traditional Kuruluthuda rice", "sinhala": "කුරුළු තුඩ", "size": "750g box", "price": 490, "kind": "rice", "image": "/img/kuruluthuda-750.webp", "fit": "cut", "model": "kuruluthuda", "note": "A traditional red rice in the green box." },
+    { "id": "kaluheenati-750", "name": "Traditional Kalu Heenati rice", "sinhala": "කළු හීනැටි", "size": "750g box", "price": 490, "kind": "rice", "image": "/img/kaluheenati-750.webp", "fit": "cut", "model": "kaluheenati", "note": "A traditional dark red rice in the blue box." },
+    { "id": "basmati-1kg", "name": "The Royal Grain basmati 1121", "sinhala": "බාස්මතී", "size": "1kg pouch", "price": null, "kind": "rice", "image": "/img/basmati.webp", "fit": "cut", "note": "Premium aged, super long grain. Grown in Haryana, India." },
+    { "id": "pineapple-jam", "name": "Hanthana pineapple jam", "size": "300g jar", "price": 870, "kind": "kitchen", "image": "/img/pineapple-jam.webp", "fit": "cut", "model": "jam", "note": "Homemade with real pineapple chunks. No preservatives, no added colours." },
+    { "id": "cashew-mixture", "name": "Cashew and mushroom mixture", "size": "100g jar", "price": 1299, "kind": "kitchen", "image": "/img/cashew-mixture.webp", "fit": "cut", "model": "cashew", "note": "Cashew, mushroom and onion. Spoon it over rice or eat it from the jar." },
+    { "id": "rice-curry", "name": "Suwandel rice and curry", "size": "One meal", "price": 690, "kind": "kitchen", "image": "/img/rice-curry.webp", "fit": "cut", "badge": "Wednesdays only", "note": "Cooked with our own Suwandel rice. Made on Wednesdays only." },
+    { "id": "gift-box", "name": "Ceylon Christmas gift box", "size": "Eight items", "price": 9500, "kind": "kitchen", "image": "/img/gift-box.webp", "fit": "photo", "closed": true, "badge": "Orders closed 16 December", "note": "Basmati, brownies, cashew and mushroom mixture, nai miris paste, peanut butter, pineapple jam, cookies and a mug." }
+  ]
+}
