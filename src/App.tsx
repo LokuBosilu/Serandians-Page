@@ -28,12 +28,12 @@ const towns: { id: Town; name: string; what: string }[] = [
 const nav = [['rice', 'Rice'], ['kitchen', 'Kitchen'], ['origin', 'Origin'], ['shop', 'Shop'], ['stays', 'Homestays'], ['contact', 'Contact']] as const;
 
 export function App() {
-  const canvas = useRef<HTMLCanvasElement>(null), world = useRef<World | null>(null), lenis = useRef<Lenis | null>(null), pins = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null), world = useRef<World | null>(null), lenis = useRef<Lenis | null>(null), pins = useRef<HTMLDivElement>(null), dark = useRef<HTMLDivElement>(null);
   const [rice, setRice] = useState<Rice>('suwandel'), [jar, setJar] = useState<Jar>('jam'), [town, setTown] = useState<Town | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'flat'>('loading');
   const [still, setStill] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [look, setLook] = useState<Product | null>(null), [basketOpen, setBasketOpen] = useState(false), [menu, setMenu] = useState(false), [toast, setToast] = useState<{ n: number; text: string } | null>(null);
-  const [past, setPast] = useState(false), [here, setHere] = useState(''), [aim, setAim] = useState(''), navEl = useRef<HTMLElement>(null), grain = useRef<SVGSVGElement>(null);
+  const [past, setPast] = useState(false), [here, setHere] = useState(''), [aim, setAim] = useState(''), [named, setNamed] = useState(false), navEl = useRef<HTMLElement>(null), grain = useRef<SVGSVGElement>(null);
   const now = useRef({ rice, jar, town, still }); now.current = { rice, jar, town, still };
   const basket = useBasket(), items = count(basket);
 
@@ -45,15 +45,18 @@ export function App() {
       const { World } = await import('./three/world'); await packet.painted(); if (gone) return;
       const v = new World(canvas.current!, now.current.still, (k) => packet.world(k)); w = world.current = v; if (import.meta.env.DEV || location.search.includes('debug')) Object.assign(window, { world: v });
       wire(v); v.setRice(now.current.rice); v.setJar(now.current.jar); v.setPin(now.current.town); read();
-      await v.ready; rehearse = false; read(); await packet.full(); if (gone) return; packet.place(); read(); v.arrive(); v.enter(packet.hole()); setState('ready'); packet.open();
+      await v.ready; rehearse = false; read(); await packet.full(); if (gone) return; packet.place(); read(); v.arrive(); v.enter(packet.hole()); setState('ready'); packet.open(); setTimeout(() => { if (!gone) v.loadWord().then((ok) => { if (!gone) setNamed(ok); }); }, 1800);
     };
     const wire = (v: World) => { v.onPins = (list, on) => { const el = pins.current; if (!el) return; el.style.opacity = String(on); el.classList.toggle('on', on > .5); list.forEach((p) => { const b = el.querySelector<HTMLElement>(`[data-t=${p.id}]`); if (b) b.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`; }); }; };
-    const scenes = [...document.querySelectorAll<HTMLElement>('.scene')], end = document.getElementById('shop')!;
+    const scenes = [...document.querySelectorAll<HTMLElement>('.scene')], end = document.getElementById('shop')!, sky = canvas.current!.parentElement!;
     let last = scrollY, raf = 0, rehearse = true; // the floating bar is shown once behind the loading screen, so its glass effect is ready before anyone scrolls
     const read = () => {
       raf = 0; rehearse &&= document.documentElement.classList.contains('loading'); const y = scrollY, vh = innerHeight; let p = 0;
       scenes.forEach((s, i) => { const leave = s.offsetTop + s.offsetHeight - vh; if (y >= s.offsetTop) p = i; if (y > leave && i < scenes.length - 1) p = i + Math.min(1, (y - leave) / vh); });
-      w?.setScroll(p, y - last); last = y; if (w) w.visible = y < end.offsetTop && !document.hidden;
+      w?.setScroll(p, y - last); last = y;
+      // One farm, two places: day behind the walk, night behind the end of the page. It moves between them while both are out of sight.
+      const day = end.offsetTop, dusk = dark.current!.offsetTop + dark.current!.parentElement!.offsetTop - vh, home = y > (day + dusk) / 2 ? dark.current! : sky;
+      if (w) { if (canvas.current!.parentElement !== home) { home.prepend(canvas.current!); w.setNight(home !== sky); } w.visible = (y < day || y > dusk) && !document.hidden; }
       setPast(rehearse || y > scenes[0].offsetHeight - vh - 24); setHere(rehearse ? 'rice' : nav.reduce((at, [id]) => (document.getElementById(id)!.offsetTop <= y + vh * .45 ? id : at), ''));
     };
     const on = () => { if (!raf) raf = requestAnimationFrame(read); };
@@ -64,7 +67,7 @@ export function App() {
   }, []);
   useEffect(() => { world.current?.setStill(still); document.documentElement.classList.toggle('still', still);
     if (still || matchMedia('(pointer: coarse)').matches) return;
-    const l = new Lenis({ autoRaf: true, lerp: .11, anchors: true, prevent: (n) => !!n.closest?.('dialog') }); lenis.current = l; return () => { l.destroy(); lenis.current = null; };
+    const l = new Lenis({ autoRaf: true, lerp: .11, prevent: (n) => !!n.closest?.('dialog') }); lenis.current = l; return () => { l.destroy(); lenis.current = null; };
   }, [still]);
   // the grain of rice lies under the part you are in, and rolls to whatever you point at
   useEffect(() => {
@@ -76,7 +79,8 @@ export function App() {
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 4200); return () => clearTimeout(t); }, [toast]);
 
   const added = useCallback((p: Product, n = 1) => { add(p.id, n); setToast((t) => ({ n: (t?.n ?? 0) + 1, text: `${n > 1 ? `${n} x ` : ''}${p.name}, ${p.size}` })); }, []);
-  const go = (id: string) => (e: { preventDefault(): void }) => { e.preventDefault(); setMenu(false); const el = document.getElementById(id)!; if (lenis.current) lenis.current.scrollTo(el, { duration: 1.6 }); else el.scrollIntoView({ behavior: still ? 'auto' : 'smooth' }); history.replaceState(null, '', `#${id}`); };
+  const go = (id: string) => (e: { preventDefault(): void }) => { e.preventDefault(); setMenu(false); const el = document.getElementById(id)!; if (lenis.current) lenis.current.scrollTo(Math.round(el.getBoundingClientRect().top + scrollY), { force: true }); // a number, because Lenis measures elements from its own, sometimes older, position
+    else el.scrollIntoView({ behavior: still ? 'auto' : 'smooth' }); history.replaceState(null, '', `#${id}`); };
   const pickRice = (id: Rice) => { setRice(id); world.current?.setRice(id); };
   const pickJar = (id: Jar) => { setJar(id); world.current?.setJar(id); };
   const pickTown = (id: Town | null) => { setTown(id); world.current?.setPin(id); };
@@ -91,7 +95,7 @@ export function App() {
   return (
     <div className={`page ${state}`}>
       <a className="skip" href="#shop" onClick={go('shop')}>Skip to the shop</a>
-      <header className={past ? 'bar past' : 'bar'}>
+      <header className={`bar${past ? ' past' : ''}${here === 'contact' ? ' dusk' : ''}`}>
         <a href="#top" onClick={go('top')} className="logo"><img src="/img/logo.svg#svgView(viewBox(80,68,1760,1136))" width="1760" height="1136" alt="Serandians Origins, back to the start" /></a>
         <nav id="nav" ref={navEl} className={menu ? 'open' : ''} aria-label="Main" onPointerLeave={() => setAim('')}>
           {nav.map(([id, l]) => <a key={id} href={`#${id}`} aria-current={here === id ? 'location' : undefined} onClick={go(id)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setAim(id); }}>{l}</a>)}
@@ -153,8 +157,10 @@ export function App() {
             <div className="row"><a className="btn" href={chat('Hello Serandians Life, I would like to ask about a homestay.')} target="_blank" rel="noreferrer">Ask about a stay</a><a className="btn quiet" href="https://www.instagram.com/serandians_life/" target="_blank" rel="noreferrer">See more photos</a></div>
           </div>
         </section>
-
-        <section id="contact" className="contact" aria-labelledby="ct-h">
+      </main>
+      <footer id="contact" className={named ? 'night named' : 'night'}>
+        <div className="night-sky" ref={dark} aria-hidden="true" />
+        <section className="contact" aria-labelledby="ct-h">
           <div>
             <h2 id="ct-h">Talk to us</h2>
             <p>WhatsApp is the quickest way to reach us about orders, bulk rice or gifts.</p>
@@ -167,8 +173,14 @@ export function App() {
             <dt>Elsewhere</dt><dd><a href="https://www.instagram.com/serandians.origins/" target="_blank" rel="noreferrer">Instagram</a><a href="https://www.daraz.lk/shop/serandians-origins/" target="_blank" rel="noreferrer">Daraz store</a></dd>
           </dl>
         </section>
-      </main>
-      <footer><img src="/img/crest.svg" alt="" /><p>Serandians Origins (Pvt) Ltd, product of Ceylon</p><button className="link" aria-pressed={still} onClick={() => setStill(!still)}>{still ? 'Play motion' : 'Pause motion'}</button></footer>
+        <div className="night-name"><img src="/img/logo.svg#svgView(viewBox(80,68,1760,1136))" width="1760" height="1136" alt="Serandians Origins" /></div>
+        <div className="night-end">
+          <ul>{nav.slice(0, -1).map(([id, l]) => <li key={id}><a href={`#${id}`} onClick={go(id)}>{l}</a></li>)}</ul>
+          <p>© {new Date().getFullYear()} Serandians Origins (Pvt) Ltd, product of Ceylon</p>
+          <a className="link" href="#top" onClick={go('top')}>Back to top</a>
+          <button className="link" aria-pressed={still} onClick={() => setStill(!still)}>{still ? 'Play motion' : 'Pause motion'}</button>
+        </div>
+      </footer>
 
       <div className="toast" role="status">{toast && <div key={toast.n}><span>Added {toast.text}</span><button className="link" onClick={() => { setToast(null); setBasketOpen(true); }}>View basket</button></div>}</div>
       <ProductDialog p={look} onClose={() => setLook(null)} added={added} />

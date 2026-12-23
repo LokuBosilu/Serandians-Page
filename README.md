@@ -17,9 +17,12 @@ The hills, barn and fields drawn on their rice packets become a place you can wa
 
 - About 7,000 rice grains form the elephant, pour around the rice box, then become the map. On the home page they move away from your mouse.
 - After the first screen, the top bar becomes a rounded glass bar. A grain of rice shows which part of the page you are in.
+- The page ends on the same farm at night. Rice pours out of the moon and writes the name in the sky. Move the mouse or a finger through it.
 - It works on phone, tablet and computer screen sizes.
 - It works with a keyboard, and keeps still if a visitor has asked their device for less motion.
 - If a device cannot show 3D, visitors see normal product photos and can still order.
+
+![The end of the page: the farm at night, with SERANDIANS written in rice grains](docs/night.jpg)
 
 <img src="docs/phone.jpg" alt="The home page on a phone" width="260">
 

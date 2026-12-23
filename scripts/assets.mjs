@@ -39,6 +39,21 @@ async function grains(){let sd=7;const rnd=()=>{sd=(sd*16807)%2147483647;return 
  const Q=[],Z=my1-my0;for(let i=0;i<N;i++){const p=M[(rnd()*M.length)|0];Q.push(+((p[0]-(mx0+mx1)/2+rnd()*3)/Z).toFixed(4),+(-(p[1]-(my0+my1)/2+rnd()*3)/Z).toFixed(4))}
  const pin=(x,y)=>[+((x-(mx0+mx1)/2)/Z).toFixed(4),+(-(y-(my0+my1)/2)/Z).toFixed(4)];
  fs.writeFileSync('public/tex/grains.json',JSON.stringify({elephant:E,map:Q,pins:{mirigama:pin(888,989),kurunegala:pin(973,914),matale:pin(1059,946),nuwaraeliya:pin(1208,1144),colombo:pin(845,1123),matara:pin(1080,1460)}}));console.log('grains',pts.length,M.length,mx0,mx1,my0,my1)}
+// the lettering of the logo as evenly spread grains, coarse ones first so that any first part of the list still reads well
+async function wordmark(){let sd=5;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+ const {data,info}=await sharp('public/img/logo.svg',{density:96}).resize(1920).flatten({background:'#fff'}).greyscale().raw().toBuffer({resolveWithObject:true}),W=info.width,H=info.height,c=info.channels;
+ const seen=new Uint8Array(W*H),dark=i=>data[i*c]<180,big=[];for(let s=0;s<W*H;s++){if(seen[s]||!dark(s))continue;const q=[s];seen[s]=1;for(let k=0;k<q.length;k++)for(const j of [q[k]+1,q[k]-1,q[k]+W,q[k]-W])if(j>=0&&j<W*H&&!seen[j]&&dark(j)){seen[j]=1;q.push(j)}big.push(q)}
+ // the ten big letters are the largest shapes below the elephant
+ const letters=big.filter(q=>q.reduce((a,i)=>a+(i/W|0),0)/q.length>H*.45).sort((a,b)=>b.length-a.length).slice(0,10),mask=Buffer.alloc(W*H,255);letters.forEach(q=>q.forEach(i=>{mask[i]=0}));
+ const soft=await sharp(mask,{raw:{width:W,height:H,channels:1}}).blur(9).extractChannel(0).raw().toBuffer(),P=(x,y)=>soft[y*W+x],edge=await sharp(mask,{raw:{width:W,height:H,channels:1}}).blur(4).extractChannel(0).raw().toBuffer(),all=letters.flat().filter(i=>edge[i]<72);
+ let x0=W,x1=0,y0=H,y1=0;for(const i of all){const x=i%W,y=i/W|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+ const N=7000,out=[],S=x1-x0,cell=6,grid=new Map();let r=Math.sqrt(all.length/N)*1.6,miss=0;
+ while(out.length<N*3){const i=all[(rnd()*all.length)|0],x=i%W+rnd()-.5,y=(i/W|0)+rnd()-.5,gx=x/cell|0,gy=y/cell|0,R=Math.ceil(r/cell);let ok=true;for(let a=gx-R;a<=gx+R&&ok;a++)for(let b=gy-R;b<=gy+R&&ok;b++)for(const p of grid.get(a+b*999)??[])if((p[0]-x)**2+(p[1]-y)**2<r*r){ok=false;break}
+  if(!ok){if(++miss>600){r*=.97;miss=0}continue}const k=gx+gy*999;grid.has(k)?grid.get(k).push([x,y]):grid.set(k,[[x,y]]);
+  let xx=0,yy=0,xy=0;const X=Math.round(x),Y=Math.round(y);for(let j=-6;j<=6;j+=2)for(let q=-6;q<=6;q+=2){const g=P(X+q+2,Y+j)-P(X+q-2,Y+j),h=P(X+q,Y+j+2)-P(X+q,Y+j-2);xx+=g*g;yy+=h*h;xy+=g*h}
+  out.push(+((x-(x0+x1)/2)/S).toFixed(4),+(-(y-(y0+y1)/2)/S).toFixed(4),+(-(.5*Math.atan2(2*xy,xx-yy)+Math.PI/2)).toFixed(2))}
+ fs.writeFileSync('public/tex/wordmark.json',JSON.stringify(out));console.log('wordmark',letters.length,'letters',all.length,'px, tall',((y1-y0)/S).toFixed(3),'gap',r.toFixed(2))}
+if(process.argv[2]==='wordmark'){await wordmark();process.exit()}
 const photo=(f,o,w=1400,ex)=>{let p=sharp(f).rotate();if(ex)p=p.extract(ex);return p.resize({width:w,withoutEnlargement:true}).webp({quality:80}).toFile(`public/img/${o}.webp`)};
 const pk=wix('ec1c2aa6'),sw=wix('56c9e02e'),gr=wix('f6aeb6e8');
 const poly=[[175,370],[135,380],[116,405],[110,440],[107,520],[121,650],[143,830],[166,1000],[207,1090],[211,1140],[189,1240],[173,1400],[153,1535],[138,1700],[134,1800],[143,1838],[182,1862],[400,1887],[620,1902],[850,1890],[1060,1867],[1102,1842],[1113,1800],[1107,1680],[1095,1545],[1082,1400],[1073,1240],[1065,1150],[1043,1075],[1072,1000],[1102,900],[1127,740],[1147,560],[1151,480],[1147,412],[1128,383],[1090,373],[630,370]].map(([x,y])=>[320+x*.6,460+y*.6]);
@@ -54,4 +69,4 @@ await Promise.all([
  photo(wix('6c3dfd7e'),'field',900),photo(wix('eb4c8781'),'stream',1200),photo(wix('25159512'),'balcony',1200),photo(wix('25ba60b7'),'mudhouse',1024),photo(wix('ab1342b9'),'lounge',1200),photo(wix('315f5e36'),'hanthana',720),
  photo(R+'big-DEomXvMh6Ux-0.jpg','cashew-close',1200),photo(R+'big-DgpnB5rP-Jp-0.jpg','gift-box',1300,{left:120,top:220,width:1800,height:1330}),
  sharp(R+'big-DEomXvMh6Ux-0.jpg').extract({left:760,top:900,width:660,height:660}).resize(512).webp({quality:80}).toFile('public/tex/mixture.webp'),
- logo().then(grains)]);
+ logo().then(grains).then(wordmark)]);

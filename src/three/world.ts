@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as S from './shaders';
-import { barn, clouds, fence, palms, sun, windmill, INK, PAPER } from './props';
+import { barn, clouds, fence, moon, nightMaps, palms, stars, sun, tone, tones, windmill, INK, PAPER } from './props';
 import { jar, riceBox, shadow } from './products';
 
 export type Rice = 'suwandel' | 'kuruluthuda' | 'kaluheenati';
@@ -64,20 +64,21 @@ export class World {
     this.onLoad(.15); await this.renderer.compileAsync(this.scene, this.cam); if (!this.alive) return; this.onLoad(.35);
     const maps = new Set<THREE.Texture>();
     this.scene.traverse((o) => { for (const m of [(o as THREE.Mesh).material].flat()) { const t = (m as THREE.MeshStandardMaterial | undefined)?.map; if (t) maps.add(t); } });
-    let done = 0; for (const t of maps) { this.renderer.initTexture(t); this.onLoad(.35 + .25 * ++done / maps.size); await new Promise((r) => setTimeout(r)); }
+    nightMaps.forEach((t) => maps.add(t)); let done = 0; for (const t of maps) { this.renderer.initTexture(t); this.onLoad(.35 + .25 * ++done / maps.size); await new Promise((r) => setTimeout(r)); }
     if (!this.alive) return;
     this.renderer.render(this.scene, this.cam); hidden.forEach((o) => { o.visible = false; }); culled.forEach((o) => { o.frustumCulled = true; });
   }
 
   private land() {
-    const u = { uInk: { value: col(INK) }, uPaper: { value: col(PAPER) } };
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(230, 90), new THREE.ShaderMaterial({ vertexShader: S.groundVert, fragmentShader: S.groundFrag, uniforms: { ...u, uA: { value: col(0xdbead3) }, uB: { value: col(0xc3dcae) } } }));
+    const u = { uInk: { value: tone(col(INK), 0x9db68b) }, uPaper: { value: tone(col(PAPER), 0x1f3316) } };
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(230, 90), new THREE.ShaderMaterial({ vertexShader: S.groundVert, fragmentShader: S.groundFrag, uniforms: { ...u, uA: { value: tone(col(0xdbead3), 0x182810) }, uB: { value: tone(col(0xc3dcae), 0x203517) } } }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(36, 0, -30); this.scene.add(ground);
-    ([[-66, 13, 9, 23, 0, .52, 0xeef4ea], [-54, 4, 5.2, 17, .5, .3, 0xe3efdb], [-43, 9, 2.6, 7.5, 1, .1, 0xcfe3bf]] as const).forEach(([z, seed, f, m, tr, fade, fill], i) => {
-      const r = new THREE.Mesh(new THREE.PlaneGeometry(260, 46), new THREE.ShaderMaterial({ vertexShader: S.ridgeVert, fragmentShader: S.ridgeFrag, transparent: true, uniforms: { ...u, uSeed: { value: seed }, uField: { value: f }, uMount: { value: m }, uTrees: { value: tr }, uFade: { value: fade }, uFill: { value: col(fill) } } }));
+    ([[-66, 13, 9, 23, 0, .52, 0xeef4ea, 0x243a1a], [-54, 4, 5.2, 17, .5, .3, 0xe3efdb, 0x1e3115], [-43, 9, 2.6, 7.5, 1, .1, 0xcfe3bf, 0x182810]] as const).forEach(([z, seed, f, m, tr, fade, fill, dark], i) => {
+      const r = new THREE.Mesh(new THREE.PlaneGeometry(260, 46), new THREE.ShaderMaterial({ vertexShader: S.ridgeVert, fragmentShader: S.ridgeFrag, transparent: true, uniforms: { ...u, uSeed: { value: seed }, uField: { value: f }, uMount: { value: m }, uTrees: { value: tr }, uFade: { value: fade }, uFill: { value: tone(col(fill), dark) } } }));
       r.position.set(36, 22, z); r.renderOrder = -5 + i; this.scene.add(r);
     });
-    const s = sun(); s.position.set(26, 17.5, -72); s.scale.setScalar(1.15); s.renderOrder = -9; s.traverse((o) => { o.renderOrder = -9; }); this.scene.add(s);
+    const s = sun(); s.position.set(26, 17.5, -72); s.scale.setScalar(1.15); s.renderOrder = -9; s.traverse((o) => { o.renderOrder = -9; }); this.scene.add(s); this.sun = s;
+    this.moon = moon(); this.moon.traverse((o) => { o.renderOrder = -9; }); this.stars = stars(170); this.stars.points.renderOrder = -10; this.stars.points.position.set(0, 0, -84); this.moon.visible = this.stars.points.visible = false; this.scene.add(this.moon, this.stars.points);
     this.clouds = clouds([[-13, 14.5, -60, 1.3], [5, 17, -64, 1], [24, 15, -62, 1.15], [30, 21, -64, .8], [55, 19, -62, 1.4], [79, 15.5, -62, 1.2], [90, 19, -64, .9]]);
     this.clouds.forEach((c) => { c.renderOrder = -8; this.scene.add(c); });
     const b = barn(); b.position.set(-7.6, 0, -33); b.rotation.y = .62; b.scale.setScalar(1.25); this.scene.add(b);
@@ -112,7 +113,7 @@ export class World {
     g.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 2)); g.setAttribute('aR', new THREE.InstancedBufferAttribute(rr, 4)); g.instanceCount = n;
     this.stalks = new THREE.ShaderMaterial({
       vertexShader: S.stalkVert, fragmentShader: S.stalkFrag, side: THREE.DoubleSide,
-      uniforms: { uT: { value: 0 }, uGrow: { value: 1 }, uCam: { value: 0 }, uGust: { value: 0 }, uSpan: { value: span }, uPush: { value: 0 }, uMouse: { value: this.stalkMouse }, uClear: { value: [new THREE.Vector3(15, -3, 5.2), new THREE.Vector3(38, -3, 5.4), new THREE.Vector3(66, 0, 3)] }, uDark: { value: col(0x3d5a23) }, uLight: { value: col(0x9cbf6c) }, uEar: { value: col(0xd3ab42) }, uPaper: { value: col(0xe6f0de) } },
+      uniforms: { uT: { value: 0 }, uGrow: { value: 1 }, uCam: { value: 0 }, uGust: { value: 0 }, uSpan: { value: span }, uPush: { value: 0 }, uMouse: { value: this.stalkMouse }, uClear: { value: [new THREE.Vector3(15, -3, 5.2), new THREE.Vector3(38, -3, 5.4), new THREE.Vector3(66, 0, 3)] }, uDark: { value: tone(col(0x3d5a23), 0x0e1909) }, uLight: { value: tone(col(0x9cbf6c), 0x55763b) }, uEar: { value: tone(col(0xd3ab42), 0xd9b04a) }, uPaper: { value: tone(col(0xe6f0de), 0x1b2c13) } },
     });
     this.tuft = g; const m = new THREE.Mesh(g, this.stalks); m.frustumCulled = false; this.scene.add(m);
   }
@@ -131,15 +132,16 @@ export class World {
       vertexShader: S.grainVert, fragmentShader: S.grainFrag,
       uniforms: { uT: { value: 0 }, uIn: { value: 1 }, uWin: { value: new THREE.Vector3() }, uWinR: { value: 1 }, uP: { value: 0 }, uPush: { value: 0 }, uBurst: { value: 0 }, uScaleA: { value: 5.5 }, uScaleC: { value: scC }, uSize: { value: small ? .026 : .0215 }, uCA: { value: v(0) }, uCB: { value: new THREE.Vector3(15, 0, -5) }, uCC: { value: cC }, uMouse: { value: this.mouse }, uPin: { value: this.pinV }, uPinOn: { value: 0 }, uGold: { value: col(0xb8962e) }, uRice: { value: col(RICE.suwandel[0]) }, uRiceB: { value: col(RICE.suwandel[1]) }, uLeaf: { value: col(0x4c6e2c) }, uPinC: { value: col(0xff9a3d) } },
     });
-    const m = new THREE.Mesh(g, this.grains); m.frustumCulled = false; this.scene.add(m);
+    const m = new THREE.Mesh(g, this.grains); m.frustumCulled = false; this.scene.add(m); this.rices = m; this.elephant = g.attributes.aA as THREE.InstancedBufferAttribute;
+    const gu = this.grains.uniforms; tone(gu.uGold.value, 0xe0b850); this.dayGrain = { scale: gu.uScaleA.value, size: gu.uSize.value, at: gu.uCA.value.clone() };
   }
 
   private async makeProducts() {
-    this.packStage.position.set(15, .12, -5); this.scene.add(this.packStage); const s = shadow(4); s.position.set(15, .05, -5); this.scene.add(s);
+    this.packStage.position.set(15, .12, -5); this.scene.add(this.packStage); const s = shadow(4); s.position.set(15, .05, -5); this.scene.add(s); this.goods.push(this.packStage, s);
     const ids: Rice[] = ['suwandel', 'kuruluthuda', 'kaluheenati'];
     await Promise.all([
       ...ids.map(async (id) => { const b = await riceBox(id); b.scale.setScalar(1.12); b.visible = id === this.rice; this.packs.set(id, b); this.packStage.add(b); }),
-      ...(['jam', 'cashew'] as Jar[]).map(async (id) => { const j = await jar(id); j.scale.setScalar(1.12); j.position.set(38, .02, -5); j.add(shadow(3.2)); this.jars.set(id, j); this.scene.add(j); }),
+      ...(['jam', 'cashew'] as Jar[]).map(async (id) => { const j = await jar(id); j.scale.setScalar(1.12); j.position.set(38, .02, -5); j.add(shadow(3.2)); this.jars.set(id, j); this.goods.push(j); this.scene.add(j); }),
     ]);
   }
 
@@ -151,6 +153,45 @@ export class World {
     if (!hole || this.still || this.target > .01) return;
     this.intro = 0; this.frame(); const at = (x: number, y: number) => { this.ray.setFromCamera(new THREE.Vector2(x / this.w * 2 - 1, 1 - y / this.h * 2), this.cam); return this.ray.ray.intersectPlane(this.plane, new THREE.Vector3())!; };
     const c = at(hole.x, hole.y), u = this.grains.uniforms; u.uWin.value.copy(c); u.uWinR.value = c.distanceTo(at(hole.x + hole.r, hole.y)); this.frame();
+  }
+
+  private night = false; private sun!: THREE.Group; private moon!: THREE.Group; private stars!: ReturnType<typeof stars>; private goods: THREE.Object3D[] = [];
+  private rices!: THREE.Mesh<THREE.InstancedBufferGeometry>; private elephant!: THREE.InstancedBufferAttribute; private word?: THREE.InstancedBufferAttribute; private dayGrain!: { scale: number; size: number; at: THREE.Vector3 }; private written = 0; private endRoom = 120; private spot = new THREE.Vector2();
+  private dayClear?: THREE.Vector3[]; private noClear = [0, 1, 2].map(() => new THREE.Vector3(999, 0, 1));
+
+  /** The name in grains, fetched once the page is open. False if it cannot be had, so the page can show the plain logo. */
+  async loadWord() {
+    try { const r = await fetch('/tex/wordmark.json'); if (!r.ok) return false; this.word = new THREE.InstancedBufferAttribute(new Float32Array((await r.json() as number[]).slice(0, this.elephant.count * 3)), 3); if (this.night) this.setNight(true, true); return true; } catch { return false; }
+  }
+
+  /** Turn the farm to night for the end of the page, or back to day. Drawn at once, so the wrong one is never seen. */
+  setNight(on: boolean, again = false) {
+    if (on === this.night && !again) return; this.night = on; tones.forEach((f) => f(on));
+    this.sun.visible = !on; this.moon.visible = this.stars.points.visible = on; [...this.goods, ...this.clouds].forEach((o) => { o.visible = !on; });
+    const g = this.grains.uniforms, s = this.stalks.uniforms; this.dayClear ??= s.uClear.value; s.uClear.value = on ? this.noClear : this.dayClear;
+    this.rices.visible = !on || !!this.word; this.rices.geometry.setAttribute('aA', on && this.word ? this.word : this.elephant); this.written = 0; this.push = 0;
+    if (on) { g.uRice.value.set(0xf4e3b4); g.uRiceB.value.set(0xe9d293); } else { g.uCA.value.copy(this.dayGrain.at); g.uScaleA.value = this.dayGrain.scale; g.uSize.value = this.dayGrain.size; g.uRice.value.set(RICE[this.rice][0]); g.uRiceB.value.set(RICE[this.rice][1]); }
+    this.kick(); const v = this.visible; this.visible = true; this.frame(); this.visible = v;
+  }
+
+  private nightFrame(dt: number, t: number) {
+    const box = this.canvas.getBoundingClientRect(), { w, h } = this, wide = w > h, dist = 13, z = -6, eye = 2.3, x = wide ? 1.5 : -4.6, high = 2 * dist * Math.tan(THREE.MathUtils.degToRad(19)), px = high / h;
+    this.sway.x = damp(this.sway.x, this.seen && !this.still ? (this.px / w * 2 - 1) * .45 : 0, 2.5, dt);
+    // the camera looks level, and the picture slides so the field starts just above the links at the bottom
+    const line = h - this.endRoom - (wide ? 96 : 84); this.cam.position.set(x + this.sway.x, eye, z + dist); this.cam.lookAt(x, eye, z); this.cam.setViewOffset(w, h, 0, h / 2 - line, w, h); this.cam.updateMatrixWorld();
+    // the name fills the sky between the top bar and the field; the moon stands off its right shoulder, or above it on a phone
+    const W = Math.min(wide ? 9.1 : 8, w * px * .9, wide ? (line - 94) * px * 2.1 : 99), at = 94 + (line - 94) * (wide ? .4 : .52), y = eye + (line - at) * px, mr = Math.min(.8, w * px * .11), g = this.grains.uniforms;
+    const m = this.hit.set(x + (wide ? Math.min(w * px * .5 - mr * 1.5, W * .5 + mr * 1.9) : w * px * .26), y + (wide ? W * .11 : W * .15 + mr * 1.9), z);
+    g.uCA.value.set(x, y, z); g.uScaleA.value = W; g.uSize.value = W * (this.elephant.count < 7000 ? .00175 : .00142); g.uWin.value.copy(m); g.uWinR.value = mr * .94;
+    const far = (z + dist + 72) / dist; this.moon.position.set(x + (m.x - x) * far, eye + (m.y - eye) * far, -72); this.moon.scale.setScalar(mr * far / 2.9);
+    this.push = damp(this.push, 0, 1.5, dt); const push = this.still ? 0 : this.push;
+    if (this.seen) { this.ray.setFromCamera(this.spot.set(this.px / w * 2 - 1, 1 - (this.py - box.top) / h * 2), this.cam); const f = 1 - Math.exp(-9 * dt); if (this.ray.ray.intersectPlane(this.plane, this.hit)) this.mouse.distanceTo(this.hit) > 6 ? this.mouse.copy(this.hit) : this.mouse.lerp(this.hit, f); if (this.ray.ray.intersectPlane(this.floor, this.hit)) this.stalkMouse.lerp(this.hit, f); }
+    // the grains wait in the moon until the sky is in view, then pour out and write the name
+    if (!this.word) this.written = 0; else if (this.still) this.written = 1; else if (this.written > 0 || box.top < innerHeight * .42) this.written = Math.min(1, this.written + dt / 3.2);
+    g.uIn.value = this.written; g.uT.value = t; g.uP.value = 0; g.uPush.value = push; g.uBurst.value = 0; g.uPinOn.value = 0;
+    const s = this.stalks.uniforms; s.uT.value = t; s.uGrow.value = 1; s.uCam.value = x; s.uGust.value = this.gust; s.uPush.value = push;
+    this.stars.u.uT.value = t; this.stars.u.uPx.value = this.dpr * (wide ? 1 : .85); 
+    this.renderer.render(this.scene, this.cam);
   }
 
   setRice(id: Rice) {
@@ -165,7 +206,8 @@ export class World {
   setStill(v: boolean) { this.still = v; this.kick(); }
   private kickN = 4; private kick() { this.kickN = 60; }
 
-  private move = (e: PointerEvent) => { this.ndc.set(e.clientX / this.w * 2 - 1, -(e.clientY / this.h) * 2 + 1); this.seen = true; this.push = Math.min(1, this.push + .16); };
+  private px = 0; private py = 0;
+  private move = (e: PointerEvent) => { this.px = e.clientX; this.py = e.clientY; this.ndc.set(e.clientX / this.w * 2 - 1, -(e.clientY / this.h) * 2 + 1); this.seen = true; this.push = Math.min(1, this.push + .16); };
   private leave = () => { this.seen = false; };
   resize = () => {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight; if (w === this.w && h === this.h && this.frames) return;
@@ -173,6 +215,7 @@ export class World {
     // Keep copy and subject apart: subject right on wide windows. On tall ones, measure the copy and use what is left above it.
     const bar = 80, copies = [...document.querySelectorAll<HTMLElement>('.scene .copy')];
     this.frames0 = SHOTS.map((_, i) => { const room = Math.max(120, h - (copies[i]?.offsetHeight ?? h * .45) - 26 - bar); return { room: room / h, shift: .5 - (bar + room / 2) / h }; });
+    const end = document.querySelector<HTMLElement>('.night-end'); if (end) this.endRoom = end.offsetHeight - parseFloat(getComputedStyle(end).paddingTop);
     this.kick();
   };
 
@@ -183,6 +226,7 @@ export class World {
     if (this.frames > 40 && !this.still) { this.slow = this.slow * .96 + dt * .04; if (this.slow > .0215 && this.frames % 60 === 0 && this.dpr > .85) { this.dpr = Math.max(.85, this.dpr * .8); this.renderer.setPixelRatio(this.dpr); this.renderer.setSize(this.w, this.h, false); this.thin(); } }
     if (!this.still) this.t += dt; const t = this.t;
     this.pos = damp(this.pos, this.target, 5, dt); this.gust = damp(this.gust, 0, 1.6, dt); this.burst = damp(this.burst, 0, 2.4, dt);
+    if (this.night) { this.nightFrame(dt, t); return; }
     // camera
     const p = clamp(this.pos, 0, 3), i = Math.min(2, Math.floor(p)), k = THREE.MathUtils.smootherstep(p - i, 0, 1), a = SHOTS[i], b = SHOTS[i + 1], L = THREE.MathUtils.lerp;
     const asp = this.w / this.h, wide = asp > 1, tan = Math.tan(THREE.MathUtils.degToRad(19)), fit = (n: number) => { const s = SHOTS[n]; return wide ? Math.max(s.dist, s.need / (2 * tan * asp * .56)) : Math.max(s.need / (2 * tan * asp * .96), s.tall / (2 * tan * this.frames0[n].room)); };
@@ -213,7 +257,7 @@ export class World {
   private tuft!: THREE.InstancedBufferGeometry; private thin() { if (this.dpr <= .9) this.tuft.instanceCount = Math.round(this.tuft.instanceCount * .7); }
   private frames0 = SHOTS.map(() => ({ room: .5, shift: .2 }));
   private sway = new THREE.Vector2(); private tmp = new THREE.Color(); private pinsShown = false;
-  get stats() { return { pos: this.pos, frames: this.frames, dpr: this.dpr, frameMs: this.slow * 1000, calls: this.renderer.info.render.calls, tris: this.renderer.info.render.triangles }; }
+  get stats() { return { pos: this.pos, night: this.night, written: this.written, frames: this.frames, dpr: this.dpr, frameMs: this.slow * 1000, calls: this.renderer.info.render.calls, tris: this.renderer.info.render.triangles }; }
 
   dispose() { this.alive = false; this.renderer.setAnimationLoop(null); this.timer.dispose(); removeEventListener('resize', this.resize); removeEventListener('pointermove', this.move); removeEventListener('pointerdown', this.move); document.documentElement.removeEventListener('pointerleave', this.leave); this.renderer.dispose(); }
 }

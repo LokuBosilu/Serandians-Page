@@ -5,15 +5,21 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
 export const INK = 0x1e2b11, PAPER = 0xf9f9f8;
 const seeded = (s: number) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
+/** Tone mapping takes the grey out of dark colours. Put it in first, so they come out as asked. */
+const lift = (hex: number) => { const c = new THREE.Color(hex), m = Math.min(c.r, c.g, c.b), k = Math.sqrt(m / 6.25) - m; return m < .04 ? c.setRGB(c.r + k, c.g + k, c.b + k) : c; };
+/** Colours that change between day and night. Calling one with true or false repaints it. */
+export const tones: ((night: boolean) => void)[] = [];
+export function tone(c: THREE.Color, night: number, lit = false) { const day = c.clone(), dark = lit ? lift(night) : new THREE.Color(night); tones.push((n) => { c.copy(n ? dark : day); }); return c; }
 const lineMat = new LineMaterial({ color: INK, linewidth: 1.9 });
 const thin = new LineMaterial({ color: INK, linewidth: 1.1 });
+tone(lineMat.color, 0xbfd3b0); tone(thin.color, 0x86a074);
 
 const segs = (pts: number[], m = lineMat) => new LineSegments2(new LineSegmentsGeometry().setPositions(pts), m);
 
 /** Paper-filled solid with inked edges. */
 function inked(geo: THREE.BufferGeometry, fill = PAPER) {
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: fill, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })));
+  const m = new THREE.MeshBasicMaterial({ color: fill, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }); tone(m.color, 0x16240f, true); g.add(new THREE.Mesh(geo, m));
   g.add(new LineSegments2(new LineSegmentsGeometry().fromEdgesGeometry(new THREE.EdgesGeometry(geo, 20)), lineMat));
   return g;
 }
@@ -28,6 +34,8 @@ export function barn() {
   for (let i = 0; i < 17; i++) { const q = .15 + i * .26; l.push(-1.5, 1.3, q, -1.05, 2.15, q); if (i % 2) l.push(1.5, 1.3, q, 1.05, 2.15, q); }
   g.add(segs(l, thin));
   g.add(segs([-.5, 0, z, -.5, 1.05, z, -.5, 1.05, z, .5, 1.05, z, .5, 1.05, z, .5, 0, z, 0, 0, z, 0, 1.05, z, -.38, 1.55, z, .38, 1.55, z, .38, 1.55, z, .38, 2.15, z, .38, 2.15, z, -.38, 2.15, z, -.38, 2.15, z, -.38, 1.55, z]));
+  // somebody is still up: a lamp in the loft
+  const lamp = new THREE.Mesh(new THREE.PlaneGeometry(.76, .6), new THREE.MeshBasicMaterial({ color: 0xffc078 })); lamp.position.set(0, 1.85, z - .01); lamp.visible = false; tones.push((n) => { lamp.visible = n; }); g.add(lamp);
   return g;
 }
 
@@ -54,12 +62,16 @@ export function fence(n: number) {
   return segs(l);
 }
 
+export const nightMaps: THREE.Texture[] = [];
 function sketch(w: number, h: number, draw: (c: CanvasRenderingContext2D, r: () => number) => void, seed = 5) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const c = cv.getContext('2d')!; c.strokeStyle = '#1e2b11'; c.fillStyle = '#f4f8ef'; c.lineCap = 'round'; c.lineJoin = 'round';
-  draw(c, seeded(seed));
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: .08, depthWrite: false });
+  const [day, dark] = [['#1e2b11', '#f4f8ef'], ['#a9c096', `#${lift(0x1b2c13).getHexString()}`]].map(([ink, fill]) => {
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const c = cv.getContext('2d')!; c.strokeStyle = ink; c.fillStyle = fill; c.lineCap = 'round'; c.lineJoin = 'round';
+    draw(c, seeded(seed));
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  });
+  nightMaps.push(dark); const m = new THREE.MeshBasicMaterial({ map: day, transparent: true, alphaTest: .08, depthWrite: false });
+  tones.push((n) => { m.map = n ? dark : day; }); return m;
 }
 
 /** Coconut palm, pen and ink. */
@@ -93,6 +105,27 @@ export function clouds(spots: [number, number, number, number][]) {
   });
   const geo = new THREE.PlaneGeometry(9, 4.5);
   return spots.map(([x, y, z, s]) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.setScalar(s); return m; });
+}
+
+/** A full moon, shaded with pen strokes along one side. Radius 2.9. */
+export function moon() {
+  const g = new THREE.Group(), l: number[] = [], R = 2.9;
+  for (let i = 0; i < 90; i++) { const a = i / 90 * 6.2832, b = (i + 1) / 90 * 6.2832; l.push(Math.cos(a) * R, Math.sin(a) * R, .02, Math.cos(b) * R, Math.sin(b) * R, .02); }
+  for (let k = 0; k < 7; k++) { const r = R - .22 - k * .2, half = 1.05 - k * .13, n = 18; for (let i = 0; i < n; i++) { if ((i * 7 + k * 5) % 11 === 0) continue; const a = -2.5 - half + i / n * half * 2, b = a + half * 2 / n; l.push(Math.cos(a) * r, Math.sin(a) * r, .02, Math.cos(b) * r, Math.sin(b) * r, .02); } }
+  g.add(new THREE.Mesh(new THREE.CircleGeometry(R, 64), new THREE.MeshBasicMaterial({ color: 0xf4e3b4 })), segs(l, new LineMaterial({ color: 0xb8962e, linewidth: 1.6 })));
+  return g;
+}
+
+/** Four-pointed pen stars that breathe slowly. */
+export function stars(n: number) {
+  const g = new THREE.BufferGeometry(), r = seeded(41), pos: number[] = [], k: number[] = [];
+  for (let i = 0; i < n; i++) { pos.push((r() - .5) * 150, 9 + Math.pow(r(), .8) * 50, 0); k.push(r(), r()); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aK', new THREE.Float32BufferAttribute(k, 2));
+  const u = { uT: { value: 0 }, uPx: { value: 1 } };
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u,
+    vertexShader: 'attribute vec2 aK;uniform float uT,uPx;varying float vA;void main(){vA=.4+.6*aK.x*(.6+.4*sin(uT*(.5+aK.y)+aK.x*40.));gl_PointSize=uPx*(3.+13.*aK.y*aK.y*aK.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'varying float vA;void main(){vec2 p=abs(gl_PointCoord-.5)*2.;float d=pow(p.x,.55)+pow(p.y,.55);float a=1.-smoothstep(.75,1.,d);if(a<.02)discard;gl_FragColor=vec4(.96,.9,.72,a*vA);\n#include <colorspace_fragment>\n}' }));
+  m.frustumCulled = false; return { points: m, u };
 }
 
 /** Radiating sun lines from the pouch. */

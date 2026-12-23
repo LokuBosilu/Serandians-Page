@@ -32,7 +32,7 @@ button{cursor:pointer}
 .bar{--glide:.55s cubic-bezier(.3,.9,.3,1);position:fixed;z-index:20;top:0;left:0;right:0;display:flex;align-items:center;gap:26px;padding:14px var(--pad);border-radius:0;transition:top var(--glide),left var(--glide),right var(--glide),padding var(--glide),border-radius var(--glide)}
 .bar::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;opacity:0;background:linear-gradient(rgb(249 249 248/.86),rgb(243 248 240/.74));-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);border:1.5px solid rgb(249 249 248/.9);box-shadow:0 0 0 1px rgb(61 90 35/.2),0 12px 34px -10px rgb(30 43 17/.34);transition:opacity .35s}
 .bar.past{top:12px;left:max(14px,calc(50% - 570px));right:max(14px,calc(50% - 570px));padding:5px 14px 5px 30px;border-radius:44px}
-.bar.past::before{opacity:1}
+.bar.past::before{opacity:1}.bar.dusk::before{background:linear-gradient(rgb(249 249 248/.94),rgb(243 248 240/.88))}
 /* drawn once at full size, then scaled: redrawing this detailed logo on every step made the page stutter */
 .logo{--big:96;--now:var(--big);margin-right:auto;flex:none;border-radius:12px;height:calc(var(--now)*1px);width:calc(var(--now)*1.55px);transition:height var(--glide),width var(--glide)}
 .logo img{height:calc(var(--big)*1px);width:auto;max-width:none;transform:scale(calc(var(--now)/var(--big)));transform-origin:0 0;will-change:transform;transition:transform var(--glide)}
@@ -115,12 +115,21 @@ nav a[aria-current]{color:var(--leaf)}
 .stays .p3{grid-area:1/10/2/13;aspect-ratio:4/3;height:auto}
 .stays .copy{grid-area:2/7/3/13;display:grid;gap:20px;padding:clamp(10px,2vw,30px) 0 0 clamp(0px,2vw,30px)}
 .stays .copy p{max-width:52ch}
-.contact{background:var(--leaf);color:var(--paper);padding:clamp(70px,9vw,130px) var(--pad);display:grid;grid-template-columns:1.1fr 1fr;gap:50px clamp(30px,8vw,130px)}
+/* The end of the page: the same farm after dark. The sky holds the 3D canvas, one screen tall, at the very bottom. */
+.night{position:relative;isolation:isolate;overflow:clip;color:var(--paper);background:linear-gradient(var(--leaf),var(--leaf-deep) 26%,#14210d 52%,#1c2e14 82%)}
+.night-sky{position:absolute;z-index:-1;left:0;right:0;bottom:0;height:100vh;height:100lvh}
+.night-sky canvas{width:100%;height:100%;display:block}
+.night :focus-visible{outline-color:var(--apricot)}
+.contact{padding:clamp(120px,10vw,150px) var(--pad) 40px;display:grid;grid-template-columns:1.1fr 1fr;gap:50px clamp(30px,8vw,130px)}
 .contact h2{color:var(--paper)}.contact>div{display:grid;gap:20px;justify-items:start;align-content:start}
 .contact dl{display:grid;grid-template-columns:auto 1fr;gap:18px 34px;align-content:start}
 .contact dt{font-weight:600}.contact dd a{display:table;padding:2px 0;text-underline-offset:4px;overflow-wrap:anywhere}
-.contact :focus-visible{outline-color:var(--apricot)}
-footer{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:22px var(--pad)}footer img{height:46px}footer .link{margin-left:auto}
+.night-name{height:calc(100vh - 190px);height:calc(100lvh - 190px);min-height:380px;display:grid;justify-items:center;padding-top:clamp(90px,15vh,170px)}
+.night-name img{width:min(460px,64vw);height:auto;transition:opacity .4s}.named .night-name img{opacity:0}
+.night-end{display:flex;flex-wrap:wrap;align-items:center;gap:4px 26px;padding:64px var(--pad) 18px;background:linear-gradient(rgb(12 21 8/0),rgb(12 21 8/.8) 60%)}
+.night-end ul{display:flex;flex-wrap:wrap;gap:0 24px;width:100%}.night-end li a{display:block;padding:8px 0;font-weight:500;text-decoration:none;border-bottom:2px solid transparent}
+@media(hover:hover){.night-end li a:hover{border-color:var(--gold)}}
+.night-end p{font-size:.94rem}.night-end p{margin-right:auto}.night-end .link{color:var(--paper)}
 
 dialog{border:0;padding:0;color:var(--ink);background:var(--paper);max-height:none;max-width:none}
 dialog::backdrop{background:rgb(30 43 17/.5)}
@@ -168,12 +177,15 @@ dialog::backdrop{background:rgb(30 43 17/.5)}
 h1{font-size:clamp(2.7rem,12.4vw,6rem)}h2{font-size:clamp(1.9rem,7.6vw,3.6rem)}
 .hold .copy>p{font-size:.98rem}
 .hold::before{display:none}.hold .copy::before{content:'';position:absolute;z-index:-1;inset:-54px -100vw -26px;background:linear-gradient(0deg,var(--paper) calc(100% - 74px),rgb(249 249 248/0));pointer-events:none}}
+@media(max-width:1000px){.contact{grid-template-columns:1fr auto;gap:40px 36px}}
 @media(max-width:760px){
 .logo{--big:66}.past .logo{--now:60}.bar.past{top:9px;left:10px;right:10px;padding:4px 10px 4px 20px}.past .bag{min-height:46px}.shelf{grid-template-columns:1fr 1fr}.look{height:240px;padding:44px 6px 0}.tag{padding:12px 8px 36px 4px}.tag .btn{width:100%;padding:8px 6px;font-size:.95rem}.badge{font-size:.76rem;padding:3px 7px}
 .stays{padding:0 var(--pad) 70px;grid-template-columns:1fr 1fr}.stays .p1{grid-area:1/1/2/3;height:70vh;width:calc(100% + 2*var(--pad));max-width:none;margin-left:calc(-1*var(--pad))}.stays .p2,.stays .p3{grid-row:2;grid-column:auto;aspect-ratio:1;margin:0}.stays .copy{grid-area:3/1/4/3;padding:14px 0 0}
+.night-end{background:linear-gradient(rgb(12 21 8/0),rgb(12 21 8/.84) 34%)}.night-end ul{gap:0 18px}.night-end li a,.night-end p,.night-end .link{font-size:.92rem}.night-end p{width:100%}
 .contact{grid-template-columns:1fr}.contact dl{gap:16px 20px}.contact dd{font-size:.95rem}.buy{flex-wrap:nowrap;gap:10px;padding-left:14px}.buy .btn{padding:10px 18px;white-space:nowrap}.buy .price{display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline;padding:5px 0}.buy .price span{margin:0}.picker span{font-size:1.4rem;white-space:nowrap}.picker button{padding:10px 4px;font-size:.95rem}.hero .btn{padding:10px 20px}.shop{padding-top:110px}
 .product{width:100vw;height:100dvh}.product .dialog-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}.info{padding:22px var(--pad) 26px;gap:10px}.towns button{padding:8px 11px}.towns span{font-size:.86rem}}
 @media(max-height:760px) and (min-aspect-ratio:1/1){h1{font-size:clamp(2.6rem,6vw,5rem)}h2{font-size:clamp(1.8rem,3.5vw,3rem)}.hold .copy{gap:16px}.hero .hold{padding-top:122px}.logo{--big:80}.towns button{padding:8px 14px}}
+@media(max-width:380px){.contact dt,.contact dd{font-size:.86rem}.contact dl{gap:14px 16px}.night-end ul{gap:0 13px}.night-end li a{font-size:.88rem}}
 .still .toast>div,.still .bag b{animation:none}.still .btn,.still .look img{transition:none}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.bar::before{background:rgb(249 249 248/.95)}}
 @media(prefers-reduced-transparency:reduce){.bar::before{background:var(--paper)}}
